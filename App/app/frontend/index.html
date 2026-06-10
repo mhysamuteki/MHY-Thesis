@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ECG多模态预测系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <style>
+        .feature-input {
+            transition: all 0.3s ease;
+        }
+        .feature-input:focus {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+        }
+        .lead-preview {
+            border: 2px dashed #d1d5db;
+            transition: all 0.3s ease;
+        }
+        .lead-preview.active {
+            border-color: #3b82f6;
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+        .loading-spinner {
+            border-top-color: #3b82f6;
+            animation: spinner 0.8s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .lab-table {
+            font-size: 0.875rem;
+        }
+        .lab-table th, .lab-table td {
+            padding: 0.5rem;
+        }
+        .ecg-option-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .ecg-option-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .ecg-option-card.selected {
+            border-color: #3b82f6;
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+        .risk-low { background-color: #d1fae5; color: #065f46; }
+        .risk-medium { background-color: #fef3c7; color: #92400e; }
+        .risk-high { background-color: #fee2e2; color: #991b1b; }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 导航栏 -->
+    <nav class="bg-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fa fa-heartbeat text-red-500 text-2xl mr-3"></i>
+                    <span class="text-xl font-bold text-gray-800">ECG多模态预测系统</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div id="authSection">
+                        <a href="user-management.html" class="text-gray-600 hover:text-gray-900 font-medium">
+                            <i class="fa fa-user mr-1"></i>用户中心
+                        </a>
+                    </div>
+                    <div id="userInfo" class="hidden flex items-center space-x-3">
+                        <span class="text-gray-700" id="userName"></span>
+                        <a href="user-management.html" class="text-blue-500 hover:underline text-sm">我的记录</a>
+                        <button onclick="logout()" class="text-gray-600 hover:text-gray-900 text-sm">
+                            <i class="fa fa-sign-out mr-1"></i>退出
+                        </button>
+                    </div>
+                    <button id="helpBtn" class="text-gray-600 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">
+                        <i class="fa fa-question-circle mr-1"></i>帮助
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="flex justify-between mb-8">
+            <div class="flex flex-col items-center">
+                <div class="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold" id="step1">1</div>
+                <span class="mt-2 text-sm font-medium text-gray-700">输入表格数据</span>
+            </div>
+            <div class="flex-1 h-1 bg-gray-200 mx-4 mt-5">
+                <div class="h-full bg-blue-500 transition-all duration-500" id="progress1" style="width: 0%"></div>
+            </div>
+            <div class="flex flex-col items-center">
+                <div class="w-10 h-10 rounded-full bg-gray-300 text-white flex items-center justify-center font-bold" id="step2">2</div>
+                <span class="mt-2 text-sm font-medium text-gray-700">上传ECG图像</span>
+            </div>
+            <div class="flex-1 h-1 bg-gray-200 mx-4 mt-5">
+                <div class="h-full bg-blue-500 transition-all duration-500" id="progress2" style="width: 0%"></div>
+            </div>
+            <div class="flex flex-col items-center">
+                <div class="w-10 h-10 rounded-full bg-gray-300 text-white flex items-center justify-center font-bold" id="step3">3</div>
+                <span class="mt-2 text-sm font-medium text-gray-700">查看预测结果</span>
+            </div>
+        </div>
+
+        <!-- 表格数据输入 -->
+        <section id="formSection" class="bg-white rounded-xl shadow-lg p-6 mb-8 fade-in">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                <i class="fa fa-table text-blue-500 mr-2"></i>患者指标输入
+            </h2>
+            
+            <div id="userStatusAlert" class="mb-6 p-4 rounded-lg hidden">
+            </div>
+            
+            <div class="mb-8">
+                <h3 class="text-lg font-semibold text-gray-700 mb-4">ECG图像选择</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="ecg-option-card border-2 border-blue-500 rounded-xl p-6 text-center selected" data-has-ecg="true">
+                        <i class="fa fa-file-image-o text-blue-500 text-4xl mb-3"></i>
+                        <h4 class="text-xl font-semibold text-gray-800 mb-2">有ECG图像</h4>
+                        <p class="text-gray-600 mb-4">上传12导联ECG图像，获得更准确的预测结果</p>
+                        <div class="text-sm text-green-600">
+                            <i class="fa fa-check-circle mr-1"></i>推荐选择
+                        </div>
+                    </div>
+                    <div class="ecg-option-card border-2 border-gray-200 rounded-xl p-6 text-center" data-has-ecg="false">
+                        <i class="fa fa-ban text-gray-400 text-4xl mb-3"></i>
+                        <h4 class="text-xl font-semibold text-gray-800 mb-2">无ECG图像</h4>
+                        <p class="text-gray-600 mb-4">仅使用表格数据进行预测</p>
+                        <div class="text-sm text-gray-500">
+                            <i class="fa fa-info-circle mr-1"></i>准确度可能降低
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- 分类特征 -->
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4">基本信息</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">性别 (Sex)</label>
+                            <div class="flex space-x-4">
+                                <label class="inline-flex items-center">
+                                    <input type="radio" name="Sex" value="0" class="form-radio text-blue-500" checked>
+                                    <span class="ml-2">男</span>
+                                </label>
+                                <label class="inline-flex items-center">
+                                    <input type="radio" name="Sex" value="1" class="form-radio text-blue-500">
+                                    <span class="ml-2">女</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">年龄 (Age)</label>
+                            <input type="number" name="Age" min="0" max="120" value="50" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 feature-input">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">发热天数 (FeverDay)</label>
+                            <input type="number" name="FeverDay" min="0" max="30" value="3" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 feature-input">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">IVIG治疗天数 (IVIGDay)</label>
+                            <input type="number" name="IVIGDay" min="0" max="30" value="0" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 feature-input">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">实验室检查天数 (LabTestDay)</label>
+                            <input type="number" name="LabTestDay" min="0" max="30" value="1" class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 feature-input">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4">症状表现</h3>
+                    <div class="space-y-3">
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="Conj" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">结膜充血</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="Lips" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">口唇变化</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="Limbs" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">四肢症状</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="Rash" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">皮疹</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="Lymph" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">淋巴结肿大</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="DigeSys" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">消化系统症状</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="NervSys" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">神经系统症状</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="RespSys" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">呼吸系统症状</span>
+                            </label>
+                            <label class="inline-flex items-center">
+                                <input type="checkbox" name="MuscSys" value="1" class="form-checkbox text-blue-500">
+                                <span class="ml-1 text-sm">肌肉系统症状</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="ecgAbnormalSection" class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4">ECG异常情况</h3>
+                    <div class="space-y-3">
+                        <label class="inline-flex items-center">
+                            <input type="checkbox" name="ecg_is_abnormal" value="1" class="form-checkbox text-blue-500">
+                            <span class="ml-1">ECG异常</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="checkbox" name="Sinus Tachycardia" value="1" class="form-checkbox text-blue-500">
+                            <span class="ml-1">窦性心动过速</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="checkbox" name="sinus arrhythmia" value="1" class="form-checkbox text-blue-500">
+                            <span class="ml-1">窦性心律不齐</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="checkbox" name="Abnormal T Waves" value="1" class="form-checkbox text-blue-500">
+                            <span class="ml-1">T波异常</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="checkbox" name="Conduction block" value="1" class="form-checkbox text-blue-500">
+                            <span class="ml-1">传导阻滞</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 数值特征-->
+                <div class="bg-gray-50 p-4 rounded-lg lg:col-span-3">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4">实验室检查指标</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 lab-table">
+                            <thead>
+                                <tr>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">指标名称</th>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">数值</th>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">指标名称</th>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">数值</th>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">指标名称</th>
+                                    <th class="px-3 py-2 bg-gray-100 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">数值</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">氯离子 (Cl)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Cl" value="100" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">IVIG治疗天数 (IVIGDay)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="IVIGDay" value="0" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">乳酸脱氢酶 (LDH)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="LDH" value="200" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">血红蛋白 (HGB1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="HGB1" value="130" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">平均血小板体积 (MPV1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="MPV1" value="10" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">红细胞压积 (HCT1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="HCT1" value="40" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">血小板 (PLT1)</td>
+                                    <td class="px-3 py-2"><input type="number" name="PLT1" value="250" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">球蛋白 (GLB)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="GLB" value="25" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">白细胞 (WBC1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="WBC1" value="8" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">淋巴细胞 (Lym1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Lym1" value="2.5" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">钾 (K)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="K" value="4.0" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">钙 (Ca)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Ca" value="2.3" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">直接胆红素 (DBIL)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="DBIL" value="5" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">红细胞分布宽度-CV (RDW-CV1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="RDW-CV1" value="13" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">红细胞 (RBC1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="RBC1" value="4.5" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">中性粒细胞计数 (ANC1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="ANC1" value="5" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">磷 (P)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="P" value="1.2" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">血小板分布宽度 (PDW1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="PDW1" value="12" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">丙氨酸氨基转移酶 (ALT)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="ALT" value="25" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">血小板压积 (PCT1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="PCT1" value="0.2" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">红细胞分布宽度-SD (RDW-SD1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="RDW-SD1" value="40" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">γ-谷氨酰转移酶 (r-GT)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="r-GT" value="30" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">天冬氨酸氨基转移酶 (AST)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="AST" value="28" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">白蛋白 (ALB)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="ALB" value="45" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">发热天数 (FeverDay)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="FeverDay" value="3" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">镁 (Mg)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Mg" value="0.9" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">年龄 (Age)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Age" value="50" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">总胆红素 (TB)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="TB" value="12" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">实验室检查天数 (LabTestDay)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="LabTestDay" value="1" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">肌酐 (Cr)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Cr" value="80" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">C反应蛋白 (CRP1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="CRP1" value="10" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">钠 (Na)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="Na" value="140" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">尿素氮 (UN)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="UN" value="5" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 text-sm text-gray-700">大血小板比率 (P-LCR1)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="P-LCR1" value="25" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">血沉 (ESR1)</td>
+                                    <td class="px-3 py-2"><input type="number" name="ESR1" value="20" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                    <td class="px-3 py-2 text-sm text-gray-700">间接胆红素 (IDIL)</td>
+                                    <td class="px-3 py-2"><input type="number" step="0.1" name="IDIL" value="7" class="w-24 rounded-md border-gray-300 shadow-sm feature-input"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-8 flex justify-end">
+                <button id="toStep2Btn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center">
+                    下一步：<span id="nextStepText">上传ECG图像</span> <i class="fa fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- ECG图像上传 -->
+        <section id="imageSection" class="bg-white rounded-xl shadow-lg p-6 mb-8 hidden fade-in">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                <i class="fa fa-file-image-o text-blue-500 mr-2"></i>ECG图像上传与分割
+            </h2>
+            
+            <div id="ecgUploadContent">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1">
+                        <div class="bg-gray-50 p-4 rounded-lg h-full">
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">上传原始ECG图像</h3>
+                            <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-500 transition-colors cursor-pointer" id="dropArea">
+                                <input type="file" id="imageUpload" accept="image/*" class="hidden">
+                                <i class="fa fa-cloud-upload text-4xl text-gray-400 mb-3"></i>
+                                <p class="text-gray-500 mb-2">拖放ECG图像到此处，或</p>
+                                <button type="button" id="browseBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-1 px-4 rounded-md text-sm">浏览文件</button>
+                                <p class="text-xs text-gray-400 mt-3">支持JPG、PNG格式，建议图像分辨率≥1500x1000</p>
+                            </div>
+                            
+                            <div id="imagePreviewContainer" class="mt-4 hidden">
+                                <h4 class="text-sm font-medium text-gray-700 mb-2">上传预览</h4>
+                                <div class="relative">
+                                    <img id="imagePreview" class="w-full rounded-md shadow-sm" alt="ECG图像预览">
+                                    <button id="removeImageBtn" class="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center">
+                                        <i class="fa fa-times"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="mt-6">
+                                <button id="segmentBtn" class="w-full bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded-md transition-all duration-300 hidden" disabled>
+                                    <i class="fa fa-scissors mr-1"></i> 自动分割12导联
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="lg:col-span-2">
+                        <h3 class="text-lg font-semibold text-gray-700 mb-4">12导联分割结果</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" id="leadsGrid">
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">I导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">II导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">III导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">aVR导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">aVL导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">aVF导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V1导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V2导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V3导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V4导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V5导联</span>
+                            </div>
+                            <div class="lead-preview p-3 flex flex-col items-center justify-center h-40">
+                                <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                                <span class="text-sm text-gray-500">V6导联</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="noEcgContent" class="hidden">
+                <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-8 text-center">
+                    <i class="fa fa-info-circle text-yellow-500 text-4xl mb-4"></i>
+                    <h3 class="text-xl font-semibold text-yellow-800 mb-2">无ECG图像模式</h3>
+                    <p class="text-yellow-700 mb-4">您选择了无ECG图像模式，系统将仅使用表格数据进行预测。</p>
+                    <p class="text-yellow-600 text-sm">注意：缺少ECG图像可能会影响预测的准确性。</p>
+                </div>
+            </div>
+            
+            <div class="mt-6 flex justify-between">
+                <button id="backToStep1Btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center">
+                    <i class="fa fa-arrow-left mr-2"></i> 上一步
+                </button>
+                <button id="toStep3Btn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center" disabled>
+                    提交预测 <i class="fa fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- 预测结果展示 -->
+        <section id="resultSection" class="bg-white rounded-xl shadow-lg p-6 mb-8 hidden fade-in">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                <i class="fa fa-bar-chart text-blue-500 mr-2"></i>预测结果报告
+            </h2>
+            
+            <div id="loadingResult" class="flex flex-col items-center justify-center py-12">
+                <div class="w-16 h-16 border-4 border-gray-200 rounded-full loading-spinner mb-4"></div>
+                <p class="text-lg text-gray-600">正在进行预测，请稍候...</p>
+            </div>
+            
+            <div id="resultContent" class="hidden">
+                <div id="ecgUsageAlert" class="mb-6 p-4 rounded-lg hidden">
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- 预测结果 -->
+                    <div class="lg:col-span-1">
+                        <div class="bg-blue-50 rounded-xl p-6 h-full flex flex-col items-center justify-center text-center">
+                            <h3 class="text-xl font-semibold text-gray-800 mb-4">预测结果</h3>
+                            <div id="predictionBadge" class="mb-4 px-6 py-3 rounded-full text-xl font-bold">
+                            </div>
+                            <div class="mb-4">
+                                <span class="text-gray-600">阳性概率：</span>
+                                <span id="positiveProbability" class="text-3xl font-bold text-blue-600">--%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-4 mb-2">
+                                <div id="probabilityBar" class="h-4 rounded-full bg-blue-500 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                            <p id="resultInterpretation" class="text-gray-600 mt-4">
+                                <!-- 结果解释 -->
+                            </p>
+                        </div>
+                    </div>
+                    
+                    <div class="lg:col-span-2">
+                        <div class="bg-gray-50 rounded-xl p-6 mb-6">
+                            <h3 class="text-xl font-semibold text-gray-800 mb-4">关键特征注意力分析</h3>
+                            <p class="text-gray-600 mb-4">基于VSN模块的注意力权重，以下特征对预测结果影响最大：</p>
+                            <div class="h-80">
+                                <canvas id="attentionChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <!-- 重点特征 -->
+                        <div class="bg-gray-50 rounded-xl p-6">
+                            <h3 class="text-xl font-semibold text-gray-800 mb-4">重点关注特征</h3>
+                            <div id="keyFeaturesList" class="space-y-3">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 报告详情 -->
+                <div class="mt-8 bg-white border border-gray-200 rounded-xl p-6">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4">完整报告</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead>
+                                <tr>
+                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">特征类别</th>
+                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">特征名称</th>
+                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">输入值</th>
+                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">注意力权重</th>
+                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">重要性</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200" id="reportTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="mt-8 flex justify-between">
+                    <button id="backToStep2Btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center">
+                        <i class="fa fa-arrow-left mr-2"></i> 返回修改
+                    </button>
+                    <div class="flex space-x-3">
+                        <button id="saveRecordBtn" class="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center hidden">
+                            <i class="fa fa-save mr-2"></i> 保存记录
+                        </button>
+                        <button id="downloadReportBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-md transition-all duration-300 flex items-center">
+                            <i class="fa fa-download mr-2"></i> 下载报告
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="globalLoading" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg p-6 flex items-center">
+            <div class="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mr-3"></div>
+            <span>加载中...</span>
+        </div>
+    </div>
+
+    <div id="helpModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-800">使用帮助</h3>
+                <button id="closeHelpBtn" class="text-gray-400 hover:text-gray-600">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="space-y-4 text-gray-700">
+                <div>
+                    <h4 class="font-semibold text-gray-800">步骤1：输入表格数据</h4>
+                    <p>请根据患者的实际情况填写各项指标，包括基本信息、症状表现、ECG异常情况和实验室检查结果。所有字段均已填充默认值，可根据实际情况修改。</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-800">ECG图像选择</h4>
+                    <p>您可以选择是否上传ECG图像：</p>
+                    <ul class="list-disc pl-5 space-y-1 mt-2">
+                        <li><strong>有ECG图像</strong>：上传12导联ECG图像，获得更准确的预测结果（推荐）</li>
+                        <li><strong>无ECG图像</strong>：仅使用表格数据进行预测，准确度可能降低</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-800">步骤2：上传ECG图像（如选择）</h4>
+                    <p>上传包含12导联的ECG图像（支持JPG、PNG格式），系统将自动分割出12个独立导联。分割完成后请检查每个导联的完整性。</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-800">步骤3：查看预测结果</h4>
+                    <p>系统将输出预测结果（阳性/阴性）、阳性概率，以及基于VSN注意力权重的关键特征分析。重点关注特征按重要性排序，帮助医生进行临床决策。</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-800">用户功能</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><strong>登录用户</strong>：预测记录会自动保存到用户账户，可在用户中心查看历史记录</li>
+                        <li><strong>未登录用户</strong>：可以进行预测但记录不会保存</li>
+                        <li><strong>医生用户</strong>：可以在用户中心审核患者的预测记录</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-gray-800">注意事项</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>ECG图像质量会影响分割效果和预测准确性，请确保图像清晰、无遮挡</li>
+                        <li>实验室检查指标请尽量填写真实测量值，避免随意填写</li>
+                        <li>本系统仅提供辅助诊断参考，不能替代专业医生的诊断</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t border-gray-200 py-6 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="text-gray-500 text-sm mb-4 md:mb-0">
+                    © 2025 ECG多模态预测系统 - 仅供科研使用
+                </div>
+                <div class="flex space-x-6">
+                    <a href="#" class="text-gray-500 hover:text-gray-700">
+                        <i class="fa fa-question-circle mr-1"></i>帮助中心
+                    </a>
+                    <a href="#" class="text-gray-500 hover:text-gray-700">
+                        <i class="fa fa-file-text-o mr-1"></i>使用说明
+                    </a>
+                    <a href="#" class="text-gray-500 hover:text-gray-700">
+                        <i class="fa fa-envelope-o mr-1"></i>联系我们
+                    </a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+
+        let uploadedImage = null;
+        let segmentedLeads = null;
+        let formData = {};
+        let hasEcgImage = true; 
+        let currentUser = null;
+        let token = localStorage.getItem('token');
+        let currentPredictionResult = null;
+
+        function initializeUserState() {
+            const storedUser = localStorage.getItem('currentUser');
+            if (storedUser) {
+                currentUser = JSON.parse(storedUser);
+                updateUserUI();
+            }
+            token = localStorage.getItem('token');
+        }
+
+        function updateUserUI() {
+            const authSection = document.getElementById('authSection');
+            const userInfo = document.getElementById('userInfo');
+            const userName = document.getElementById('userName');
+            const userStatusAlert = document.getElementById('userStatusAlert');
+            const saveRecordBtn = document.getElementById('saveRecordBtn');
+
+            if (currentUser && token) {
+                authSection.classList.add('hidden');
+                userInfo.classList.remove('hidden');
+                userName.textContent = currentUser.full_name;
+
+                userStatusAlert.classList.remove('hidden');
+                userStatusAlert.className = 'mb-6 p-4 rounded-lg bg-green-50 border border-green-200';
+                userStatusAlert.innerHTML = `
+                    <div class="flex items-center">
+                        <i class="fa fa-check-circle text-green-500 text-xl mr-3"></i>
+                        <div>
+                            <h4 class="font-semibold text-green-800">已登录 (${currentUser.role === 'patient' ? '患者' : '医生'})</h4>
+                            <p class="text-green-700 text-sm">预测记录将自动保存到您的账户</p>
+                        </div>
+                    </div>
+                `;
+
+                if (saveRecordBtn) {
+                    saveRecordBtn.classList.remove('hidden');
+                }
+            } else {
+                authSection.classList.remove('hidden');
+                userInfo.classList.add('hidden');
+
+                userStatusAlert.classList.remove('hidden');
+                userStatusAlert.className = 'mb-6 p-4 rounded-lg bg-yellow-50 border border-yellow-200';
+                userStatusAlert.innerHTML = `
+                    <div class="flex items-center">
+                        <i class="fa fa-info-circle text-yellow-500 text-xl mr-3"></i>
+                        <div>
+                            <h4 class="font-semibold text-yellow-800">未登录</h4>
+                            <p class="text-yellow-700 text-sm">预测记录不会保存，<a href="user-management.html" class="underline">立即登录</a>以保存历史记录</p>
+                        </div>
+                    </div>
+                `;
+
+                if (saveRecordBtn) {
+                    saveRecordBtn.classList.add('hidden');
+                }
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            token = null;
+            localStorage.removeItem('token');
+            localStorage.removeItem('currentUser');
+            updateUserUI();
+            showNotification('已退出登录', 'success');
+        }
+
+        const ecgOptionCards = document.querySelectorAll('.ecg-option-card');
+        const ecgAbnormalSection = document.getElementById('ecgAbnormalSection');
+        const nextStepText = document.getElementById('nextStepText');
+        const ecgUploadContent = document.getElementById('ecgUploadContent');
+        const noEcgContent = document.getElementById('noEcgContent');
+        const toStep3Btn = document.getElementById('toStep3Btn');
+        
+        ecgOptionCards.forEach(card => {
+            card.addEventListener('click', () => {
+                ecgOptionCards.forEach(c => {
+                    c.classList.remove('selected', 'border-blue-500');
+                    c.classList.add('border-gray-200');
+                });
+                card.classList.add('selected', 'border-blue-500');
+                card.classList.remove('border-gray-200');
+                
+                hasEcgImage = card.dataset.hasEcg === 'true';
+                
+                updateEcgDependentUI();
+            });
+        });
+        
+        function updateEcgDependentUI() {
+            if (hasEcgImage) {
+                ecgAbnormalSection.classList.remove('hidden');
+                nextStepText.textContent = '上传ECG图像';
+            } else {
+                ecgAbnormalSection.classList.add('hidden');
+                nextStepText.textContent = '确认信息';
+            }
+        }
+        
+        const step1 = document.getElementById('step1');
+        const step2 = document.getElementById('step2');
+        const step3 = document.getElementById('step3');
+        const progress1 = document.getElementById('progress1');
+        const progress2 = document.getElementById('progress2');
+        
+        const formSection = document.getElementById('formSection');
+        const imageSection = document.getElementById('imageSection');
+        const resultSection = document.getElementById('resultSection');
+        
+        document.getElementById('toStep2Btn').addEventListener('click', () => {
+            collectFormData();
+            
+            step2.classList.remove('bg-gray-300');
+            step2.classList.add('bg-blue-500');
+            progress1.style.width = '100%';
+            
+            formSection.classList.add('hidden');
+            imageSection.classList.remove('hidden');
+            
+            if (hasEcgImage) {
+                ecgUploadContent.classList.remove('hidden');
+                noEcgContent.classList.add('hidden');
+                toStep3Btn.disabled = true; 
+            } else {
+                ecgUploadContent.classList.add('hidden');
+                noEcgContent.classList.remove('hidden');
+                toStep3Btn.disabled = false; 
+            }
+        });
+        
+        document.getElementById('backToStep1Btn').addEventListener('click', () => {
+            step2.classList.remove('bg-blue-500');
+            step2.classList.add('bg-gray-300');
+            progress1.style.width = '0%';
+            
+            imageSection.classList.add('hidden');
+            formSection.classList.remove('hidden');
+        });
+        
+        document.getElementById('toStep3Btn').addEventListener('click', () => {
+            step3.classList.remove('bg-gray-300');
+            step3.classList.add('bg-blue-500');
+            progress2.style.width = '100%';
+            
+            imageSection.classList.add('hidden');
+            resultSection.classList.remove('hidden');
+            
+            runPrediction();
+        });
+        
+        document.getElementById('backToStep2Btn').addEventListener('click', () => {
+            step3.classList.remove('bg-blue-500');
+            step3.classList.add('bg-gray-300');
+            progress2.style.width = '0%';
+            
+            resultSection.classList.add('hidden');
+            imageSection.classList.remove('hidden');
+        });
+        
+        function collectFormData() {
+            const formElements = document.querySelectorAll('input[name]');
+            formData = {};
+            
+            formElements.forEach(element => {
+                const name = element.name;
+                let value;
+                
+                if (element.type === 'checkbox') {
+                    value = element.checked ? 1 : 0;
+                } else if (element.type === 'radio' && element.checked) {
+                    value = parseInt(element.value);
+                } else if (element.type === 'number') {
+                    value = parseFloat(element.value) || 0;
+                } else {
+                    value = element.value;
+                }
+                
+                formData[name] = value;
+            });
+            
+            console.log('收集的表单数据：', formData);
+        }
+        
+        const dropArea = document.getElementById('dropArea');
+        const imageUpload = document.getElementById('imageUpload');
+        const browseBtn = document.getElementById('browseBtn');
+        const imagePreviewContainer = document.getElementById('imagePreviewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+        const removeImageBtn = document.getElementById('removeImageBtn');
+        const segmentBtn = document.getElementById('segmentBtn');
+        
+        browseBtn.addEventListener('click', () => {
+            imageUpload.click();
+        });
+        
+        dropArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropArea.classList.add('border-blue-500', 'bg-blue-50');
+        });
+        
+        dropArea.addEventListener('dragleave', () => {
+            dropArea.classList.remove('border-blue-500', 'bg-blue-50');
+        });
+        
+        dropArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropArea.classList.remove('border-blue-500', 'bg-blue-50');
+            
+            if (e.dataTransfer.files.length > 0) {
+                handleImageUpload(e.dataTransfer.files[0]);
+            }
+        });
+        
+        imageUpload.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleImageUpload(e.target.files[0]);
+            }
+        });
+        
+        removeImageBtn.addEventListener('click', () => {
+            uploadedImage = null;
+            segmentedLeads = null;
+            imagePreviewContainer.classList.add('hidden');
+            segmentBtn.classList.add('hidden');
+            toStep3Btn.disabled = true;
+            
+            resetLeadsPreview();
+        });
+        
+        function handleImageUpload(file) {
+            if (!file.type.startsWith('image/')) {
+                showNotification('请上传图像文件（JPG、PNG格式）', 'error');
+                return;
+            }
+            
+            uploadedImage = file;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                imagePreviewContainer.classList.remove('hidden');
+                segmentBtn.classList.remove('hidden');
+                segmentBtn.disabled = false;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function resetLeadsPreview() {
+            const leadsGrid = document.getElementById('leadsGrid');
+            leadsGrid.innerHTML = '';
+            
+            const leadNames = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+            leadNames.forEach(lead => {
+                const leadElement = document.createElement('div');
+                leadElement.className = 'lead-preview p-3 flex flex-col items-center justify-center h-40';
+                leadElement.innerHTML = `
+                    <i class="fa fa-heartbeat text-gray-400 text-2xl mb-2"></i>
+                    <span class="text-sm text-gray-500">${lead}导联</span>
+                `;
+                leadsGrid.appendChild(leadElement);
+            });
+        }
+        
+        segmentBtn.addEventListener('click', async () => {
+            if (!uploadedImage) return;
+            
+            segmentBtn.disabled = true;
+            segmentBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-1"></i> 分割中...';
+            showGlobalLoading(true);
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', uploadedImage);
+                
+                const response = await fetch('http://localhost:8000/api/segment-ecg', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                if (result.status !== 'success') {
+                    throw new Error('图像分割失败');
+                }
+                
+                segmentedLeads = result.data.leads;
+                const leadsGrid = document.getElementById('leadsGrid');
+                leadsGrid.innerHTML = '';
+                
+                Object.entries(segmentedLeads).forEach(([leadName, base64Img]) => {
+                    const leadElement = document.createElement('div');
+                    leadElement.className = 'lead-preview active p-3 flex flex-col items-center justify-center h-40';
+                    leadElement.innerHTML = `
+                        <img src="${base64Img}" alt="${leadName}导联" class="w-full h-24 object-contain mb-2">
+                        <span class="text-sm font-medium text-gray-700">${leadName}导联</span>
+                    `;
+                    leadsGrid.appendChild(leadElement);
+                });
+                
+                segmentBtn.innerHTML = '<i class="fa fa-check mr-1"></i> 分割完成';
+                toStep3Btn.disabled = false;
+                showNotification('ECG图像分割完成', 'success');
+            } catch (error) {
+                showNotification('分割出错：' + error.message, 'error');
+                segmentBtn.innerHTML = '<i class="fa fa-scissors mr-1"></i> 自动分割12导联';
+                segmentBtn.disabled = false;
+            } finally {
+                showGlobalLoading(false);
+            }
+        });
+        
+        async function runPrediction() {
+            const loadingResult = document.getElementById('loadingResult');
+            const resultContent = document.getElementById('resultContent');
+            
+            loadingResult.classList.remove('hidden');
+            resultContent.classList.add('hidden');
+            showGlobalLoading(true);
+            
+            try {
+                console.log('🎯 开始执行预测...');
+                
+                const requestData = {
+                    table_data: formData,
+                    has_ecg: hasEcgImage
+                };
+                
+                if (hasEcgImage && segmentedLeads) {
+                    requestData.ecg_leads = segmentedLeads;
+                    console.log('📷 包含ECG数据进行预测');
+                } else {
+                    console.log('📄 仅使用表格数据进行预测');
+                }
+                
+                console.log('📊 预测请求数据:', requestData);
+
+                const response = await fetch('http://localhost:8000/api/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+                
+                console.log('🎯 预测响应状态:', response.status);
+                
+                if (!response.ok) {
+                    let errorDetail = '';
+                    try {
+                        const errorData = await response.json();
+                        errorDetail = errorData.detail || JSON.stringify(errorData);
+                    } catch (e) {
+                        errorDetail = await response.text();
+                    }
+                    throw new Error(`预测失败: ${errorDetail}`);
+                }
+                
+                const result = await response.json();
+                console.log(' 预测完成:', result);
+                
+                if (result.status !== 'success') {
+                    throw new Error('预测结果状态异常');
+                }
+                
+                currentPredictionResult = result.data;
+                const isPositive = result.data.prediction === '阳性';
+                const positiveProb = result.data.positive_probability;
+                const sortedFeatures = result.data.attention_weights;
+                const usedEcg = result.data.has_ecg;
+                
+                updatePredictionResult(isPositive, positiveProb, sortedFeatures, usedEcg);
+                
+                if (currentUser && token) {
+                    console.log(' 自动保存预测记录...');
+                    const saveSuccess = await savePredictionToUserRecord(result.data);
+                    if (saveSuccess) {
+                        console.log(' 预测记录保存成功');
+                    } else {
+                        console.log(' 预测记录保存失败，但预测完成');
+                    }
+                } else {
+                    console.log('用户未登录，跳过自动保存');
+                    showNotification('预测完成！登录后可保存记录到您的账户', 'info');
+                }
+                
+            } catch (error) {
+                console.error(' 预测出错:', error);
+                showNotification('预测失败: ' + error.message, 'error');
+            } finally {
+                loadingResult.classList.add('hidden');
+                resultContent.classList.remove('hidden');
+                showGlobalLoading(false);
+            }
+        }
+
+        async function savePredictionToUserRecord(predictionResult) {
+            if (!currentUser || !token) {
+                console.log(' 用户未登录，跳过保存');
+                showNotification('请先登录以保存预测记录', 'warning');
+                return false;
+            }
+            
+            try {
+                console.log(' 开始保存预测记录...', {
+                    user: currentUser.username,
+                    hasEcg: hasEcgImage,
+                    formDataCount: Object.keys(formData).length
+                });
+                
+                const formDataToSend = new FormData();
+                
+                // 添加表格数据
+                const tableDataJson = JSON.stringify(formData);
+                formDataToSend.append('table_data', tableDataJson);
+                console.log(' 表格数据长度:', tableDataJson.length);
+                
+                if (hasEcgImage && uploadedImage) {
+                    console.log('上传ECG图像:', uploadedImage.name, uploadedImage.size);
+                    formDataToSend.append('ecg_image', uploadedImage);
+                } else {
+                    console.log('无ECG图像，仅上传表格数据');
+                }
+                
+                console.log('发送保存请求...');
+                const response = await fetch('http://localhost:8000/patient/upload', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formDataToSend
+                });
+                
+                console.log('保存响应状态:', response.status, response.statusText);
+                
+                if (!response.ok) {
+                    let errorDetail = '';
+                    try {
+                        const errorData = await response.json();
+                        console.error('保存错误详情:', errorData);
+                        errorDetail = errorData.detail || JSON.stringify(errorData);
+                    } catch (e) {
+                        errorDetail = await response.text();
+                    }
+                    throw new Error(`HTTP ${response.status}: ${errorDetail}`);
+                }
+                
+                const result = await response.json();
+                console.log('预测记录保存成功:', result);
+                showNotification('预测记录已保存到您的账户', 'success');
+                return true;
+                
+            } catch (error) {
+                console.error('保存记录失败:', error);
+                
+                if (error.message.includes('401') || error.message.includes('403')) {
+                    showNotification('认证失败，请重新登录', 'error');
+                    logout();
+                } else if (error.message.includes('500')) {
+                    showNotification('服务器处理失败，记录未保存: ' + error.message, 'error');
+                } else if (error.message.includes('Network')) {
+                    showNotification('网络连接失败，请检查网络连接', 'error');
+                } else {
+                    showNotification('保存失败: ' + error.message, 'error');
+                }
+                return false;
+            }
+        }
+        
+        function updatePredictionResult(isPositive, positiveProb, sortedFeatures, usedEcg) {
+            const predictionBadge = document.getElementById('predictionBadge');
+            const positiveProbability = document.getElementById('positiveProbability');
+            const probabilityBar = document.getElementById('probabilityBar');
+            const resultInterpretation = document.getElementById('resultInterpretation');
+            const attentionChart = document.getElementById('attentionChart');
+            const keyFeaturesList = document.getElementById('keyFeaturesList');
+            const reportTableBody = document.getElementById('reportTableBody');
+            const ecgUsageAlert = document.getElementById('ecgUsageAlert');
+            
+            if (usedEcg) {
+                ecgUsageAlert.className = 'mb-6 p-4 rounded-lg bg-green-50 border border-green-200';
+                ecgUsageAlert.innerHTML = `
+                    <div class="flex items-center">
+                        <i class="fa fa-check-circle text-green-500 text-xl mr-3"></i>
+                        <div>
+                            <h4 class="font-semibold text-green-800">已使用ECG图像进行预测</h4>
+                            <p class="text-green-700 text-sm">预测结果基于表格数据和ECG图像的综合分析</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                ecgUsageAlert.className = 'mb-6 p-4 rounded-lg bg-yellow-50 border border-yellow-200';
+                ecgUsageAlert.innerHTML = `
+                    <div class="flex items-center">
+                        <i class="fa fa-info-circle text-yellow-500 text-xl mr-3"></i>
+                        <div>
+                            <h4 class="font-semibold text-yellow-800">未使用ECG图像进行预测</h4>
+                            <p class="text-yellow-700 text-sm">预测结果仅基于表格数据，准确度可能受到影响</p>
+                        </div>
+                    </div>
+                `;
+            }
+            ecgUsageAlert.classList.remove('hidden');
+            
+            if (isPositive) {
+                predictionBadge.className = 'mb-4 px-6 py-3 rounded-full text-xl font-bold bg-red-100 text-red-600';
+                predictionBadge.textContent = '阳性';
+                resultInterpretation.textContent = '患者预测为阳性，建议进一步临床检查和治疗。';
+            } else {
+                predictionBadge.className = 'mb-4 px-6 py-3 rounded-full text-xl font-bold bg-green-100 text-green-600';
+                predictionBadge.textContent = '阴性';
+                resultInterpretation.textContent = '患者预测为阴性，建议定期复查。';
+            }
+            
+            positiveProbability.textContent = `${positiveProb.toFixed(1)}%`;
+            probabilityBar.style.width = `${positiveProb}%`;
+            
+            if (attentionChart) {
+                new Chart(attentionChart, {
+                    type: 'bar',
+                    data: {
+                        labels: sortedFeatures.slice(0, 8).map(f => formatFeatureName(f.feature_name)),
+                        datasets: [{
+                            label: '注意力权重',
+                            data: sortedFeatures.slice(0, 8).map(f => f.weight),
+                            backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                            borderColor: 'rgba(59, 130, 246, 1)',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                max: 1
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `权重: ${context.raw.toFixed(3)}`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            
+            keyFeaturesList.innerHTML = '';
+            sortedFeatures.slice(0, 5).forEach((feature, index) => {
+                const featureItem = document.createElement('div');
+                featureItem.className = `flex items-center p-3 rounded-lg ${index === 0 ? 'bg-blue-100' : index === 1 ? 'bg-blue-50' : 'bg-gray-100'}`;
+                featureItem.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold mr-3">
+                        ${index + 1}
+                    </div>
+                    <div class="flex-1">
+                        <div class="font-medium text-gray-800">${formatFeatureName(feature.feature_name)}</div>
+                        <div class="text-sm text-gray-600">注意力权重: ${feature.weight.toFixed(3)}</div>
+                    </div>
+                `;
+                keyFeaturesList.appendChild(featureItem);
+            });
+            
+            reportTableBody.innerHTML = '';
+            sortedFeatures.forEach(feature => {
+                const featureValue = formData[feature.feature_name] || 'N/A';
+                const importanceLevel = feature.weight > 0.7 ? '高' : feature.weight > 0.3 ? '中' : '低';
+                const importanceClass = feature.weight > 0.7 ? 'text-red-600' : feature.weight > 0.3 ? 'text-yellow-600' : 'text-green-600';
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        ${getFeatureCategory(feature.feature_name)}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        ${formatFeatureName(feature.feature_name)}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        ${featureValue}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        ${feature.weight.toFixed(3)}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${importanceClass}">
+                            ${importanceLevel}
+                        </span>
+                    </td>
+                `;
+                reportTableBody.appendChild(row);
+            });
+        }
+        
+        function formatFeatureName(name) {
+            const featureMap = {
+                'CRP1': 'C反应蛋白',
+                'FeverDay': '发热天数',
+                'ecg_is_abnormal': 'ECG异常',
+                'Age': '年龄',
+                'WBC1': '白细胞计数',
+                'Lym1': '淋巴细胞计数',
+                'PLT1': '血小板计数',
+                'HGB1': '血红蛋白',
+                'Cl': '氯离子',
+                'K': '钾离子',
+                'Ca': '钙离子',
+                'Rash': '皮疹',
+                'Lips': '口唇变化',
+                'Sex': '性别',
+                'Conj': '结膜充血',
+                'Limbs': '四肢症状',
+                'Lymph': '淋巴结肿大',
+                'DigeSys': '消化系统症状',
+                'NervSys': '神经系统症状',
+                'RespSys': '呼吸系统症状',
+                'MuscSys': '肌肉系统症状',
+                'Sinus Tachycardia': '窦性心动过速',
+                'sinus arrhythmia': '窦性心律不齐',
+                'Abnormal T Waves': 'T波异常',
+                'Conduction block': '传导阻滞',
+                'IVIGDay': 'IVIG治疗天数',
+                'LDH': '乳酸脱氢酶',
+                'MPV1': '平均血小板体积',
+                'HCT1': '红细胞压积',
+                'GLB': '球蛋白',
+                'ANC1': '中性粒细胞计数',
+                'P': '磷',
+                'PDW1': '血小板分布宽度',
+                'ALT': '丙氨酸氨基转移酶',
+                'PCT1': '血小板压积',
+                'RDW-SD1': '红细胞分布宽度-SD',
+                'r-GT': 'γ-谷氨酰转移酶',
+                'AST': '天冬氨酸氨基转移酶',
+                'ALB': '白蛋白',
+                'Mg': '镁',
+                'TB': '总胆红素',
+                'LabTestDay': '实验室检查天数',
+                'Na': '钠',
+                'UN': '尿素氮',
+                'P-LCR1': '大血小板比率',
+                'RDW-CV1': '红细胞分布宽度-CV',
+                'IDIL': '间接胆红素',
+                'DBIL': '直接胆红素',
+                'RBC1': '红细胞计数',
+                'ESR1': '血沉',
+                'Cr': '肌酐'
+            };
+            return featureMap[name] || name;
+        }
+        
+        function getFeatureCategory(name) {
+            const categoricalFeatures = ['Sex', 'Conj', 'Lips', 'Limbs', 'Rash', 'Lymph', 
+                'DigeSys', 'NervSys', 'RespSys', 'MuscSys', 'ecg_is_abnormal', 
+                'Sinus Tachycardia', 'sinus arrhythmia', 'Abnormal T Waves', 'Conduction block'];
+            
+            if (categoricalFeatures.includes(name)) {
+                return '分类特征';
+            } else if (name === 'Age' || name === 'FeverDay' || name === 'IVIGDay' || name === 'LabTestDay') {
+                return '基本特征';
+            } else {
+                return '实验室指标';
+            }
+        }
+
+        function showNotification(message, type = 'info') {
+            const existingAlerts = document.querySelectorAll('.notification-alert');
+            existingAlerts.forEach(alert => alert.remove());
+            
+            const bgColor = type === 'success' ? 'bg-green-500' : 
+                           type === 'error' ? 'bg-red-500' : 'bg-blue-500';
+            
+            const alert = document.createElement('div');
+            alert.className = `notification-alert fixed top-4 right-4 ${bgColor} text-white px-6 py-3 rounded-lg shadow-lg z-50 max-w-sm animate-fade-in`;
+            alert.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <i class="fa ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-triangle' : 'fa-info-circle'} mr-2"></i>
+                        <span>${message}</span>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-white hover:text-gray-200">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(alert);
+            
+            setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.remove();
+                }
+            }, 5000);
+        }
+
+        function showGlobalLoading(show) {
+            const globalLoading = document.getElementById('globalLoading');
+            if (show) {
+                globalLoading.classList.remove('hidden');
+            } else {
+                globalLoading.classList.add('hidden');
+            }
+        }
+        
+        const helpModal = document.getElementById('helpModal');
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            helpModal.classList.remove('hidden');
+        });
+        document.getElementById('closeHelpBtn').addEventListener('click', () => {
+            helpModal.classList.add('hidden');
+        });
+        helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) {
+                helpModal.classList.add('hidden');
+            }
+        });
+        
+        document.getElementById('downloadReportBtn').addEventListener('click', () => {
+            showNotification('报告下载功能将在后续版本中实现！', 'info');
+        });
+
+        document.getElementById('saveRecordBtn').addEventListener('click', async () => {
+            if (!currentUser || !token) {
+                showNotification('请先登录以保存记录', 'error');
+                return;
+            }
+
+            if (!currentPredictionResult) {
+                showNotification('没有可保存的预测结果', 'error');
+                return;
+            }
+
+            try {
+                showGlobalLoading(true);
+                await savePredictionToUserRecord(currentPredictionResult);
+                showNotification('预测记录已保存到您的账户', 'success');
+            } catch (error) {
+                showNotification('保存记录失败: ' + error.message, 'error');
+            } finally {
+                showGlobalLoading(false);
+            }
+        });
+        
+        updateEcgDependentUI();
+        initializeUserState();
+        updateUserUI();
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('ECG预测系统初始化完成');
+        });
+    </script>
+</body>
+</html>

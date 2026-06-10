@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户中心 - ECG预测平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .risk-low { background-color: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+        .risk-medium { background-color: #fef3c7; color: #92400e; border-color: #fcd34d; }
+        .risk-high { background-color: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+        .loading-spinner {
+            border: 3px solid #f3f4f6;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 导航栏 -->
+    <nav class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fas fa-heartbeat text-red-500 text-2xl mr-3"></i>
+                    <span class="text-xl font-bold text-gray-800">ECG预测平台</span>
+                </div>
+                <div class="flex items-center space-x-6">
+                    <a href="index.html" class="text-gray-600 hover:text-gray-900 font-medium">
+                        <i class="fas fa-chart-line mr-1"></i>ECG预测
+                    </a>
+                    <div class="flex items-center space-x-4" id="authButtons">
+                        <button onclick="showLoginPage()" class="text-gray-600 hover:text-gray-900 font-medium">登录</button>
+                        <button onclick="showRegisterPage()" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 font-medium">注册</button>
+                    </div>
+                    <div class="flex items-center space-x-4 hidden" id="userMenu">
+                        <span id="userWelcome" class="text-gray-700 font-medium"></span>
+                        <button onclick="logout()" class="text-gray-600 hover:text-gray-900 font-medium">退出</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- 登录页面 -->
+        <div id="loginPage" class="max-w-md mx-auto bg-white rounded-xl shadow-md p-6 fade-in">
+            <h2 class="text-2xl font-bold text-center mb-6 text-gray-800">用户登录</h2>
+            <form id="loginForm">
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">用户名</label>
+                    <input type="text" id="loginUsername" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">密码</label>
+                    <input type="password" id="loginPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <button type="submit" class="w-full bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600 font-medium transition-colors">
+                    登录
+                </button>
+            </form>
+            <p class="text-center mt-4 text-gray-600">
+                没有账号？<a href="#" id="showRegister" class="text-blue-500 hover:underline font-medium">立即注册</a>
+            </p>
+        </div>
+
+        <!-- 注册页面 -->
+        <div id="registerPage" class="max-w-md mx-auto bg-white rounded-xl shadow-md p-6 hidden fade-in">
+            <h2 class="text-2xl font-bold text-center mb-6 text-gray-800">用户注册</h2>
+            <form id="registerForm">
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">用户名</label>
+                    <input type="text" id="regUsername" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">邮箱</label>
+                    <input type="email" id="regEmail" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">姓名</label>
+                    <input type="text" id="regFullName" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">角色</label>
+                    <select id="regRole" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="patient">患者</option>
+                        <option value="doctor">医生</option>
+                    </select>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">密码</label>
+                    <input type="password" id="regPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <button type="submit" class="w-full bg-green-500 text-white py-2 rounded-lg hover:bg-green-600 font-medium transition-colors">
+                    注册
+                </button>
+            </form>
+            <p class="text-center mt-4 text-gray-600">
+                已有账号？<a href="#" id="showLogin" class="text-blue-500 hover:underline font-medium">立即登录</a>
+            </p>
+        </div>
+
+        <!-- 患者仪表盘 -->
+        <div id="patientDashboard" class="hidden fade-in">
+            <div class="mb-8">
+                <h1 class="text-3xl font-bold text-gray-800 mb-2" id="patientWelcome">患者中心</h1>
+                <p class="text-gray-600">管理您的健康数据和查看预测结果</p>
+            </div>
+            
+            <!-- 统计卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+                            <i class="fas fa-file-medical text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">总记录数</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="totalRecords">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4">
+                            <i class="fas fa-user-md text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">待医生审核</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="pendingReviews">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
+                            <i class="fas fa-heartbeat text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">当前风险等级</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="currentRisk">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 历史记录 -->
+            <div class="bg-white rounded-xl shadow-md p-6 card-hover">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">我的预测记录</h2>
+                    <a href="index.html" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 font-medium transition-colors">
+                        <i class="fas fa-plus mr-2"></i>进行新预测
+                    </a>
+                </div>
+                <div id="recordsList" class="space-y-4">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-inbox text-4xl mb-3"></i>
+                        <p>暂无预测记录</p>
+                        <a href="index.html" class="text-blue-500 hover:underline mt-2 inline-block">立即进行首次预测</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 医生仪表盘 -->
+        <div id="doctorDashboard" class="hidden fade-in">
+            <div class="mb-8">
+                <h1 class="text-3xl font-bold text-gray-800 mb-2" id="doctorWelcome">医生中心</h1>
+                <p class="text-gray-600">管理患者和审核预测记录</p>
+            </div>
+            
+            <!-- 统计卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+                            <i class="fas fa-users text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">患者总数</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="totalPatients">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4">
+                            <i class="fas fa-clipboard-list text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">待审核记录</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="totalPending">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-6 card-hover">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
+                            <i class="fas fa-exclamation-triangle text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">高风险患者</p>
+                            <p class="text-2xl font-semibold text-gray-900" id="highRiskPatients">0</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 患者列表 -->
+            <div class="bg-white rounded-xl shadow-md p-6 mb-8 card-hover">
+                <h2 class="text-xl font-bold mb-4 text-gray-800">我的患者</h2>
+                <div id="patientsList" class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">患者姓名</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">最新风险</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">最后更新</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">待审核</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="patientsTableBody" class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td colspan="5" class="px-6 py-4 text-center text-gray-500">
+                                    暂无患者数据
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 待审核记录 -->
+            <div class="bg-white rounded-xl shadow-md p-6 card-hover">
+                <h2 class="text-xl font-bold mb-4 text-gray-800">待审核记录</h2>
+                <div id="pendingRecords" class="space-y-4">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-check-circle text-4xl mb-3"></i>
+                        <p>暂无待审核记录</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 审核模态框 -->
+    <div id="reviewModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-800">审核患者记录</h3>
+                <button id="closeReviewModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <div id="reviewModalContent">
+            </div>
+            <div class="mt-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">医生建议</label>
+                <textarea id="doctorAdvice" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 h-32" placeholder="请输入您的专业建议..."></textarea>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button id="cancelReview" class="bg-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-400 font-medium">取消</button>
+                <button id="submitReview" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 font-medium">提交审核</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 全局加载提示 -->
+    <div id="globalLoading" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg p-6 flex items-center">
+            <div class="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mr-3"></div>
+            <span>加载中...</span>
+        </div>
+    </div>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t border-gray-200 py-6 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="text-gray-500 text-sm mb-4 md:mb-0">
+                    © 2024 ECG多模态预测平台 - 仅供科研使用
+                </div>
+                <div class="flex space-x-6">
+                    <a href="index.html" class="text-gray-500 hover:text-gray-700 text-sm">
+                        <i class="fas fa-chart-line mr-1"></i>ECG预测
+                    </a>
+                    <a href="#" class="text-gray-500 hover:text-gray-700 text-sm">
+                        <i class="fas fa-question-circle mr-1"></i>帮助中心
+                    </a>
+                    <a href="#" class="text-gray-500 hover:text-gray-700 text-sm">
+                        <i class="fas fa-envelope mr-1"></i>联系我们
+                    </a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+
+        let currentUser = null;
+        let token = localStorage.getItem('token');
+        let currentReviewRecordId = null;
+
+        const loginPage = document.getElementById('loginPage');
+        const registerPage = document.getElementById('registerPage');
+        const patientDashboard = document.getElementById('patientDashboard');
+        const doctorDashboard = document.getElementById('doctorDashboard');
+        const authButtons = document.getElementById('authButtons');
+        const userMenu = document.getElementById('userMenu');
+        const globalLoading = document.getElementById('globalLoading');
+
+        const api = {
+            async request(url, options = {}) {
+                const config = {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...options.headers
+                    },
+                    ...options
+                };
+
+                if (token && !token.includes('mock')) {
+                    config.headers.Authorization = `Bearer ${token}`;
+                }
+
+                try {
+                    console.log(`发起真实API请求: ${url}`);
+
+                    const response = await fetch(`${API_BASE}${url}`, config);
+                    
+                    console.log(`真实API响应: ${url}`, response.status, response.statusText);
+                    
+                    if (!response.ok) {
+                        let errorDetail = '';
+                        try {
+                            const errorData = await response.json();
+                            console.error('完整错误响应:', errorData);
+                            
+                            if (response.status === 422) {
+                                errorDetail = '数据验证失败 - ';
+                                if (errorData.detail) {
+                                    if (Array.isArray(errorData.detail)) {
+                                        const validationErrors = errorData.detail.map(d => {
+                                            const field = d.loc && d.loc.length > 1 ? d.loc[d.loc.length - 1] : 'unknown';
+                                            return `字段[${field}]: ${d.msg} (类型: ${d.type})`;
+                                        });
+                                        errorDetail += validationErrors.join('; ');
+                                    } else if (typeof errorData.detail === 'string') {
+                                        errorDetail += errorData.detail;
+                                    } else {
+                                        errorDetail += JSON.stringify(errorData.detail);
+                                    }
+                                } else {
+                                    errorDetail += JSON.stringify(errorData);
+                                }
+                            } else {
+                                errorDetail = errorData.detail || JSON.stringify(errorData);
+                            }
+                        } catch (e) {
+                            console.error('错误响应解析失败:', e);
+                            errorDetail = await response.text();
+                        }
+                        throw new Error(`HTTP ${response.status}: ${errorDetail}`);
+                    }
+
+                    const data = await response.json();
+                    console.log(`真实API数据: ${url}`, data);
+                    return data;
+
+                } catch (error) {
+                    console.error(`真实API请求失败: ${url}`, error);
+                    throw error;
+                }
+            },
+
+            handleUnauthorized() {
+                console.log('认证失效，清除状态');
+                token = null;
+                currentUser = null;
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                updateUI();
+            },
+
+            async login(username, password) {
+                console.log('开始真实登录验证...', { username });
+                
+                if (!username?.trim() || !password?.trim()) {
+                    throw new Error('用户名和密码不能为空');
+                }
+
+                const formData = new URLSearchParams();
+                formData.append('username', username);
+                formData.append('password', password);
+                
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formData
+                });
+
+                console.log('真实登录响应状态:', response.status);
+
+                if (response.status === 401) {
+                    throw new Error('用户名或密码错误');
+                }
+                
+                if (response.status === 404) {
+                    throw new Error('用户不存在');
+                }
+                
+                if (!response.ok) {
+                    throw new Error(`登录失败: ${response.status} ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                
+                if (!data.access_token) {
+                    throw new Error('服务器返回数据异常: 缺少token');
+                }
+                
+                if (!data.user || !data.user.id) {
+                    throw new Error('服务器返回数据异常: 缺少用户信息');
+                }
+
+                console.log('真实登录成功:', data);
+                return data;
+            },
+
+            async register(userData) {
+                return this.request('/auth/register', {
+                    method: 'POST',
+                    body: JSON.stringify(userData)
+                });
+            },
+
+            async getCurrentUser() {
+                return this.request('/auth/me');
+            },
+
+            async getPatientDashboard() {
+                return this.request('/patient/dashboard');
+            },
+
+            async getMyRecords() {
+                return this.request('/patient/records');
+            },
+
+            async getDoctorDashboard() {
+                return this.request('/doctor/dashboard');
+            },
+
+            async getMyPatients() {
+                return this.request('/doctor/patients');
+            },
+
+            async getPatientRecords(patientId) {
+                return this.request(`/doctor/patient/${patientId}/records`);
+            },
+
+            async reviewRecord(recordId, advice) {
+                return this.request(`/doctor/record/${recordId}/review`, {
+                    method: 'POST',
+                    body: JSON.stringify({ advice })
+                });
+            }
+        };
+
+        async function login(username, password) {
+            if (localStorage.getItem('token')?.includes('mock')) {
+                localStorage.removeItem('token');
+                token = null;
+            }
+            if (currentUser?.username === '124') {
+                currentUser = null;
+            }
+
+            if (!username?.trim() || !password?.trim()) {
+                showError('请输入用户名和密码');
+                return false;
+            }
+
+            const submitBtn = document.querySelector('#loginForm button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>登录中...';
+            submitBtn.disabled = true;
+
+            try {
+                console.log('开始严格登录流程...');
+                
+                const data = await api.login(username, password);
+                
+                token = data.access_token;
+                localStorage.setItem('token', token);
+                localStorage.setItem('currentUser', JSON.stringify(data.user));
+                currentUser = data.user;
+                
+                console.log('真实登录成功，用户:', currentUser);
+                
+                console.log('进行双重验证...');
+                const verifiedUser = await api.getCurrentUser();
+                
+                if (!verifiedUser || !verifiedUser.id) {
+                    throw new Error('Token验证失败');
+                }
+                
+                currentUser = verifiedUser;
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                
+                updateUI();
+                showSuccess(`登录成功！欢迎${currentUser.full_name}`);
+                return true;
+                
+            } catch (error) {
+                console.error('真实登录失败:', error);
+                
+                let errorMessage = '登录失败';
+                const errorMsg = error.message.toLowerCase();
+                
+                if (errorMsg.includes('401') || errorMsg.includes('用户名或密码错误')) {
+                    errorMessage = '用户名或密码错误';
+                } else if (errorMsg.includes('404') || errorMsg.includes('用户不存在')) {
+                    errorMessage = '用户不存在，请先注册';
+                } else if (errorMsg.includes('network') || errorMsg.includes('failed to fetch')) {
+                    errorMessage = '网络连接失败，请检查后端服务';
+                } else {
+                    errorMessage = error.message;
+                }
+                
+                showError(errorMessage);
+                
+                token = null;
+                currentUser = null;
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                updateUI();
+                return false;
+            } finally {
+                submitBtn.innerHTML = originalText;
+                submitBtn.disabled = false;
+            }
+        }
+
+        async function register(userData) {
+            if (!userData.username || !userData.password || !userData.full_name) {
+                showError('请填写所有必填字段');
+                return;
+            }
+
+            if (userData.password.length < 6) {
+                showError('密码长度至少6位');
+                return;
+            }
+
+            const submitBtn = document.querySelector('#registerForm button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>注册中...';
+            submitBtn.disabled = true;
+
+            try {
+                console.log('开始真实注册...', userData);
+                
+                const result = await api.register(userData);
+                console.log('真实注册成功:', result);
+                
+                showSuccess('注册成功！请登录');
+                showLoginPage();
+                
+                document.getElementById('registerForm').reset();
+                
+            } catch (error) {
+                console.error('真实注册失败:', error);
+                
+                if (error.message.includes('用户已存在')) {
+                    showError('用户名或邮箱已存在');
+                } else {
+                    showError('注册失败: ' + error.message);
+                }
+            } finally {
+                submitBtn.innerHTML = originalText;
+                submitBtn.disabled = false;
+            }
+        }
+
+        function logout() {
+            token = null;
+            currentUser = null;
+            localStorage.removeItem('token');
+            localStorage.removeItem('currentUser');
+            updateUI();
+            showSuccess('已退出登录');
+        }
+
+        async function verifyTokenAndGetUser() {
+            const storedToken = localStorage.getItem('token');
+            
+            if (!storedToken || storedToken.includes('mock')) {
+                console.log('检测到模拟token或没有token，需要重新登录');
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                return null;
+            }
+            
+            token = storedToken;
+            
+            console.log('严格验证Token...');
+            
+            try {
+                const userData = await api.getCurrentUser();
+                console.log('Token验证成功:', userData);
+                
+                if (!userData || !userData.id) {
+                    throw new Error('用户信息不完整');
+                }
+                
+                return userData;
+                
+            } catch (error) {
+                console.error('Token验证失败:', error);
+                token = null;
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                return null;
+            }
+        }
+
+        async function checkBackendHealth() {
+            try {
+                const response = await fetch(`${API_BASE}/api/health`);
+                if (!response.ok) return false;
+                const data = await response.json();
+                return data.status === 'healthy';
+            } catch (error) {
+                console.error('后端健康检查失败:', error);
+                return false;
+            }
+        }
+
+        function updateUI() {
+            console.log('更新UI，当前状态:', { 
+                user: currentUser, 
+                token: !!token,
+                role: currentUser?.role 
+            });
+            
+            const pages = [loginPage, registerPage, patientDashboard, doctorDashboard];
+            pages.forEach(page => page && page.classList.add('hidden'));
+            
+            if (authButtons) authButtons.classList.add('hidden');
+            if (userMenu) userMenu.classList.add('hidden');
+
+            if (currentUser && token && !token.includes('mock')) {
+                console.log('显示真实用户界面，角色:', currentUser.role);
+                
+                if (userMenu) {
+                    userMenu.classList.remove('hidden');
+                    userMenu.innerHTML = `
+                        <span class="text-gray-700 font-medium">
+                            <i class="fas fa-user mr-1"></i>${currentUser.full_name}
+                        </span>
+                        <button onclick="logout()" class="ml-4 text-gray-600 hover:text-gray-900 font-medium">
+                            <i class="fas fa-sign-out-alt mr-1"></i>退出
+                        </button>
+                    `;
+                }
+
+                if (currentUser.role === 'patient') {
+                    console.log('显示患者仪表盘');
+                    if (patientDashboard) {
+                        patientDashboard.classList.remove('hidden');
+                        const welcomeElement = document.getElementById('patientWelcome');
+                        if (welcomeElement) {
+                            welcomeElement.textContent = `欢迎回来，${currentUser.full_name}`;
+                        }
+                        loadPatientData();
+                    }
+                    
+                } else if (currentUser.role === 'doctor') {
+                    console.log('显示医生仪表盘');
+                    if (doctorDashboard) {
+                        doctorDashboard.classList.remove('hidden');
+                        const welcomeElement = document.getElementById('doctorWelcome');
+                        if (welcomeElement) {
+                            welcomeElement.textContent = `欢迎回来，${currentUser.full_name}医生`;
+                        }
+                        loadDoctorData();
+                    }
+                    
+                } else {
+                    console.error('未知用户角色:', currentUser.role);
+                    showError('用户角色异常');
+                    logout();
+                }
+                
+            } else {
+                console.log('显示登录界面（无有效认证）');
+                if (authButtons) {
+                    authButtons.classList.remove('hidden');
+                    authButtons.innerHTML = `
+                        <button onclick="showLoginPage()" class="text-gray-600 hover:text-gray-900 font-medium">
+                            <i class="fas fa-sign-in-alt mr-1"></i>登录
+                        </button>
+                        <button onclick="showRegisterPage()" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 font-medium ml-4">
+                            <i class="fas fa-user-plus mr-1"></i>注册
+                        </button>
+                    `;
+                }
+                if (loginPage) loginPage.classList.remove('hidden');
+            }
+        }
+
+        function showLoginPage() {
+            console.log('显示登录页面');
+            if (loginPage) loginPage.classList.remove('hidden');
+            if (registerPage) registerPage.classList.add('hidden');
+            if (patientDashboard) patientDashboard.classList.add('hidden');
+            if (doctorDashboard) doctorDashboard.classList.add('hidden');
+            
+            const loginForm = document.getElementById('loginForm');
+            if (loginForm) loginForm.reset();
+        }
+
+        function showRegisterPage() {
+            console.log('显示注册页面');
+            if (loginPage) loginPage.classList.add('hidden');
+            if (registerPage) registerPage.classList.remove('hidden');
+            if (patientDashboard) patientDashboard.classList.add('hidden');
+            if (doctorDashboard) doctorDashboard.classList.add('hidden');
+            
+            const registerForm = document.getElementById('registerForm');
+            if (registerForm) registerForm.reset();
+        }
+
+        async function loadPatientData() {
+            try {
+                showGlobalLoading(true);
+
+                const [dashboardData, records] = await Promise.all([
+                api.request('/patient/dashboard', { method: 'GET' }),
+                api.request('/patient/records',  { method: 'GET' })
+                ]);
+
+                updatePatientStats(dashboardData || {});
+
+                if ((dashboardData?.stats?.total_patients || 0) === 0) {
+                await promptSelectDoctor(); 
+
+                const [dash2, rec2] = await Promise.all([
+                    api.request('/patient/dashboard', { method: 'GET' }),
+                    api.request('/patient/records',  { method: 'GET' })
+                ]);
+                updatePatientStats(dash2 || {});
+                displayRecords(Array.isArray(rec2) ? rec2 : []);
+                return; 
+                }
+
+
+                displayRecords(Array.isArray(records) ? records : []);
+            } catch (error) {
+                console.error('加载患者数据失败:', error);
+                showError('加载记录失败: ' + (error?.message || error));
+            } finally {
+                showGlobalLoading(false);
+            }
+        }
+
+
+        async function promptSelectDoctor() {
+            try {
+                const doctors = await api.request('/doctors', { method: 'GET' });
+                const options = doctors.map(d => `${d.id}:${d.full_name || d.username}`).join('\n');
+                const input = prompt('请选择医生（输入医生ID）：\n' + options);
+                const doctorId = parseInt(input, 10);
+                if (!doctorId) return;
+
+                await api.request('/patient/select-doctor', {
+                method: 'POST',
+                body: JSON.stringify({ doctor_id: doctorId })
+                });
+
+                showSuccess('医生绑定成功');
+                await loadPatientData();
+            } catch (e) {
+                console.error(e);
+                showError('绑定医生失败：' + (e?.message || e));
+            }
+        }
+
+
+
+        function updatePatientStats(dashboardData) {
+            const totalRecordsEl = document.getElementById('totalRecords');
+            const pendingReviewsEl = document.getElementById('pendingReviews');
+            const currentRiskEl = document.getElementById('currentRisk');
+            
+            if (totalRecordsEl) {
+                totalRecordsEl.textContent = dashboardData.stats?.total_records || 0;
+            }
+            
+            if (pendingReviewsEl) {
+                pendingReviewsEl.textContent = dashboardData.stats?.pending_reviews || 0;
+            }
+            
+            if (currentRiskEl && dashboardData.latest_record) {
+                const riskLevel = dashboardData.latest_record.risk_level || 'unknown';
+                const riskText = riskLevel === 'low' ? '低风险' : 
+                                riskLevel === 'medium' ? '中风险' : 
+                                riskLevel === 'high' ? '高风险' : '未知';
+                currentRiskEl.textContent = riskText;
+            } else if (currentRiskEl) {
+                currentRiskEl.textContent = '-';
+            }
+        }
+
+        function displayRecords(records) {
+            const recordsList = document.getElementById('recordsList');
+            if (!recordsList) {
+                console.error('记录列表容器未找到');
+                return;
+            }
+            
+            recordsList.innerHTML = '';
+            
+            if (!records || records.length === 0) {
+                recordsList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-inbox text-4xl mb-3"></i>
+                        <p>暂无预测记录</p>
+                        <p class="text-sm mt-2">完成一次预测后，记录将显示在这里</p>
+                        <a href="index.html" class="text-blue-500 hover:underline mt-2 inline-block">立即进行首次预测</a>
+                    </div>
+                `;
+                return;
+            }
+            
+            console.log(`显示 ${records.length} 条记录`);
+            
+            records.sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            records.forEach(record => {
+                const riskClass = `risk-${record.risk_level || 'unknown'}`;
+                const riskText = record.risk_level === 'low' ? '低风险' : 
+                                record.risk_level === 'medium' ? '中风险' : 
+                                record.risk_level === 'high' ? '高风险' : '未知风险';
+                
+                const recordElement = document.createElement('div');
+                recordElement.className = `border rounded-lg p-4 ${riskClass} mb-4 card-hover`;
+                recordElement.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex items-center">
+                            <span class="text-sm text-gray-600">${record.date || '未知日期'}</span>
+                            <span class="ml-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${riskClass}">
+                                ${riskText}
+                            </span>
+                            ${record.has_ecg ? '<span class="ml-2 text-blue-500 text-xs"><i class="fas fa-image mr-1"></i>有ECG</span>' : ''}
+                        </div>
+                        <div class="text-lg font-semibold">${record.probability || 0}%</div>
+                    </div>
+                    <p class="text-gray-700 mb-3">${record.auto_advice || '暂无建议'}</p>
+                    ${record.doctor_advice ? `
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mt-2">
+                            <h4 class="font-medium text-blue-800 text-sm mb-1">
+                                <i class="fas fa-user-md mr-1"></i>医生建议
+                            </h4>
+                            <p class="text-blue-700 text-sm">${record.doctor_advice}</p>
+                        </div>
+                    ` : record.reviewed ? '' : `
+                        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-2">
+                            <p class="text-yellow-700 text-sm">
+                                <i class="fas fa-clock mr-1"></i>等待医生审核中...
+                            </p>
+                        </div>
+                    `}
+                    <div class="mt-2 text-xs text-gray-500">
+                        记录ID: ${record.id} | 
+                        ${record.reviewed ? '<span class="text-green-600">已审核</span>' : '<span class="text-yellow-600">未审核</span>'}
+                    </div>
+                `;
+                recordsList.appendChild(recordElement);
+            });
+        }
+
+        async function loadDoctorData() {
+            try {
+                console.log('加载医生数据...');
+                const dashboardData = await api.getDoctorDashboard();
+                console.log('医生仪表盘数据:', dashboardData);
+                
+                if (!dashboardData) {
+                    console.warn('仪表盘数据为空，使用默认数据');
+                    updateDoctorStats({
+                        stats: { total_patients: 0, total_records: 0, pending_reviews: 0 },
+                        risk_distribution: { low: 0, medium: 0, high: 0 }
+                    });
+                    displayPatients([]);
+                    return;
+                }
+                
+                updateDoctorStats(dashboardData);
+                
+                const patients = await api.getMyPatients();
+                console.log('患者列表数据:', patients);
+                
+                const patientsList = Array.isArray(patients) ? patients : [];
+                displayPatients(patientsList);
+                
+            } catch (error) {
+                console.error('加载医生数据失败:', error);
+                
+                updateDoctorStats({
+                    stats: { total_patients: 0, total_records: 0, pending_reviews: 0 },
+                    risk_distribution: { low: 0, medium: 0, high: 0 }
+                });
+                
+                displayPatients([]);
+                
+                if (!error.message.includes('422')) {
+                    showError('加载医生数据失败: ' + error.message);
+                } else {
+                    console.log('422错误，使用默认数据继续显示');
+                }
+            }
+        }
+
+        function updateDoctorStats(dashboardData) {
+            const totalPatientsEl = document.getElementById('totalPatients');
+            const totalPendingEl = document.getElementById('totalPending');
+            const highRiskPatientsEl = document.getElementById('highRiskPatients');
+            
+            if (totalPatientsEl && dashboardData.stats) {
+                totalPatientsEl.textContent = dashboardData.stats.total_patients || 0;
+            }
+            
+            if (totalPendingEl && dashboardData.stats) {
+                totalPendingEl.textContent = dashboardData.stats.pending_reviews || 0;
+            }
+            
+            if (highRiskPatientsEl && dashboardData.risk_distribution) {
+                highRiskPatientsEl.textContent = dashboardData.risk_distribution.high || 0;
+            }
+        }
+
+        function displayPatients(patients) {
+            const patientsTableBody = document.getElementById('patientsTableBody');
+            if (!patientsTableBody) return;
+            
+            patientsTableBody.innerHTML = '';
+            
+            if (!patients || patients.length === 0) {
+                patientsTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="px-6 py-4 text-center text-gray-500">
+                            暂无患者数据
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+            
+            patients.forEach(patient => {
+                const riskClass = `risk-${patient.latest_risk}`;
+                const riskText = patient.latest_risk === 'low' ? '低风险' : 
+                                patient.latest_risk === 'medium' ? '中风险' : 
+                                patient.latest_risk === 'high' ? '高风险' : '未知';
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${patient.name}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${riskClass}">
+                            ${riskText}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${patient.last_update}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${patient.pending_reviews} 条</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <button onclick="viewPatientRecords(${patient.id})" class="text-blue-600 hover:text-blue-900 mr-3">查看记录</button>
+                        <button onclick="reviewPatientRecords(${patient.id})" class="text-green-600 hover:text-green-900">审核</button>
+                    </td>
+                `;
+                patientsTableBody.appendChild(row);
+            });
+        }
+
+        async function viewPatientRecords(patientId) {
+            try {
+                showGlobalLoading(true);
+                const records = await api.getPatientRecords(patientId);
+                showPatientRecordsModal(records, patientId);
+            } catch (error) {
+                showError('获取患者记录失败: ' + error.message);
+            } finally {
+                showGlobalLoading(false);
+            }
+        }
+
+        async function reviewPatientRecords(patientId) {
+            try {
+                showGlobalLoading(true);
+                const records = await api.getPatientRecords(patientId);
+                const pendingRecords = records.filter(record => !record.reviewed);
+                
+                if (pendingRecords.length === 0) {
+                    showSuccess('该患者暂无待审核记录');
+                    return;
+                }
+                
+                showReviewModal(pendingRecords[0]);
+            } catch (error) {
+                showError('获取待审核记录失败: ' + error.message);
+            } finally {
+                showGlobalLoading(false);
+            }
+        }
+
+        function showPatientRecordsModal(records, patientId) {
+            const modal = document.getElementById('reviewModal');
+            const content = document.getElementById('reviewModalContent');
+            const title = modal.querySelector('h3');
+            
+            title.textContent = '患者记录详情';
+            content.innerHTML = '';
+            
+            if (!records || records.length === 0) {
+                content.innerHTML = '<p class="text-gray-500">该患者暂无记录</p>';
+            } else {
+                records.forEach(record => {
+                    const riskClass = `risk-${record.risk_level}`;
+                    const riskText = record.risk_level === 'low' ? '低风险' : 
+                                    record.risk_level === 'medium' ? '中风险' : '高风险';
+                    
+                    const recordElement = document.createElement('div');
+                    recordElement.className = `border rounded-lg p-4 mb-4 ${riskClass}`;
+                    recordElement.innerHTML = `
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <span class="text-sm text-gray-600">${record.date}</span>
+                                <span class="ml-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${riskClass}">
+                                    ${riskText}
+                                </span>
+                            </div>
+                            <div class="text-lg font-semibold">${record.probability}%</div>
+                        </div>
+                        <p class="text-gray-700 mb-3">${record.auto_advice}</p>
+                        ${record.doctor_advice ? `
+                            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mt-2">
+                                <h4 class="font-medium text-blue-800 text-sm mb-1">医生建议</h4>
+                                <p class="text-blue-700 text-sm">${record.doctor_advice}</p>
+                            </div>
+                        ` : ''}
+                    `;
+                    content.appendChild(recordElement);
+                });
+            }
+            
+            document.getElementById('doctorAdvice').parentElement.classList.add('hidden');
+            document.getElementById('submitReview').classList.add('hidden');
+            
+            modal.classList.remove('hidden');
+        }
+
+        function showReviewModal(record) {
+            const modal = document.getElementById('reviewModal');
+            const content = document.getElementById('reviewModalContent');
+            const title = modal.querySelector('h3');
+            
+            currentReviewRecordId = record.id;
+            title.textContent = '审核患者记录';
+            content.innerHTML = '';
+            
+            const riskClass = `risk-${record.risk_level}`;
+            const riskText = record.risk_level === 'low' ? '低风险' : 
+                            record.risk_level === 'medium' ? '中风险' : '高风险';
+            
+            const recordElement = document.createElement('div');
+            recordElement.className = `border rounded-lg p-4 mb-4 ${riskClass}`;
+            recordElement.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                        <span class="text-sm text-gray-600">${record.date}</span>
+                        <span class="ml-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${riskClass}">
+                            ${riskText}
+                        </span>
+                    </div>
+                    <div class="text-lg font-semibold">${record.probability}%</div>
+                </div>
+                <p class="text-gray-700 mb-3">${record.auto_advice}</p>
+                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                    <p class="text-yellow-700 text-sm">等待医生审核...</p>
+                </div>
+            `;
+            content.appendChild(recordElement);
+            
+            document.getElementById('doctorAdvice').parentElement.classList.remove('hidden');
+            document.getElementById('submitReview').classList.remove('hidden');
+            document.getElementById('doctorAdvice').value = '';
+            
+            modal.classList.remove('hidden');
+        }
+
+        async function submitReview() {
+            const advice = document.getElementById('doctorAdvice').value.trim();
+            
+            if (!advice) {
+                showError('请输入医生建议');
+                return;
+            }
+            
+            try {
+                showGlobalLoading(true);
+                await api.reviewRecord(currentReviewRecordId, advice);
+                showSuccess('审核提交成功');
+                closeReviewModal();
+                loadDoctorData();
+            } catch (error) {
+                showError('提交审核失败: ' + error.message);
+            } finally {
+                showGlobalLoading(false);
+            }
+        }
+
+        function closeReviewModal() {
+            const modal = document.getElementById('reviewModal');
+            modal.classList.add('hidden');
+            currentReviewRecordId = null;
+        }
+
+        function showSuccess(message) {
+            const existingAlerts = document.querySelectorAll('.notification-alert');
+            existingAlerts.forEach(alert => alert.remove());
+            
+            const alert = document.createElement('div');
+            alert.className = 'notification-alert fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 max-w-sm animate-fade-in';
+            alert.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <i class="fas fa-check-circle mr-2"></i>
+                        <span>${message}</span>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-white hover:text-gray-200">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(alert);
+            
+            setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.remove();
+                }
+            }, 3000);
+        }
+
+        function showError(message) {
+            const existingAlerts = document.querySelectorAll('.notification-alert');
+            existingAlerts.forEach(alert => alert.remove());
+            
+            const alert = document.createElement('div');
+            alert.className = 'notification-alert fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 max-w-sm animate-fade-in';
+            alert.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>
+                        <span>${message}</span>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-4 text-white hover:text-gray-200">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(alert);
+            
+            setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.remove();
+                }
+            }, 5000);
+        }
+
+        function showGlobalLoading(show) {
+            if (show) {
+                globalLoading.classList.remove('hidden');
+            } else {
+                globalLoading.classList.add('hidden');
+            }
+        }
+
+        async function initializeApp() {
+            console.log('严格初始化应用...');
+            
+            if (localStorage.getItem('token')?.includes('mock')) {
+                console.log('清除模拟token');
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                token = null;
+            }
+            
+            const isBackendHealthy = await checkBackendHealth();
+            if (!isBackendHealthy) {
+                showError('后端服务不可用，请确保后端服务已启动');
+            }
+            
+            const storedUser = localStorage.getItem('currentUser');
+            if (storedUser) {
+                currentUser = JSON.parse(storedUser);
+            }
+            
+            if (token && !token.includes('mock')) {
+                console.log('检测到真实Token，验证用户...');
+                const verifiedUser = await verifyTokenAndGetUser();
+                
+                if (verifiedUser) {
+                    console.log('真实用户验证成功');
+                    currentUser = verifiedUser;
+                    localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                    updateUI();
+                } else {
+                    console.log('用户验证失败');
+                    showLoginPage();
+                }
+            } else {
+                console.log('没有有效Token，显示登录页面');
+                showLoginPage();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🔐 页面加载完成，严格初始化...');
+            
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const showRegister = document.getElementById('showRegister');
+            const showLogin = document.getElementById('showLogin');
+            const closeReviewModalBtn = document.getElementById('closeReviewModal');
+            const cancelReviewBtn = document.getElementById('cancelReview');
+            const submitReviewBtn = document.getElementById('submitReview');
+            
+            if (loginForm) {
+                loginForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const username = document.getElementById('loginUsername').value;
+                    const password = document.getElementById('loginPassword').value;
+                    await login(username, password);
+                });
+            }
+            
+            if (registerForm) {
+                registerForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const userData = {
+                        username: document.getElementById('regUsername').value,
+                        email: document.getElementById('regEmail').value,
+                        full_name: document.getElementById('regFullName').value,
+                        role: document.getElementById('regRole').value,
+                        password: document.getElementById('regPassword').value
+                    };
+                    await register(userData);
+                });
+            }
+            
+            if (showRegister) {
+                showRegister.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    showRegisterPage();
+                });
+            }
+            
+            if (showLogin) {
+                showLogin.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    showLoginPage();
+                });
+            }
+            
+            if (closeReviewModalBtn) {
+                closeReviewModalBtn.addEventListener('click', closeReviewModal);
+            }
+            
+            if (cancelReviewBtn) {
+                cancelReviewBtn.addEventListener('click', closeReviewModal);
+            }
+            
+            if (submitReviewBtn) {
+                submitReviewBtn.addEventListener('click', submitReview);
+            }
+            
+            const reviewModal = document.getElementById('reviewModal');
+            if (reviewModal) {
+                reviewModal.addEventListener('click', (e) => {
+                    if (e.target === reviewModal) {
+                        closeReviewModal();
+                    }
+                });
+            }
+
+            initializeApp();
+        });
+
+        //调试
+        window.debugAuth = {
+            checkStatus: () => {
+                console.group('严格认证状态检查');
+                console.log('Token:', token);
+                console.log('Token类型:', token?.includes('mock') ? '模拟' : '真实');
+                console.log('当前用户:', currentUser);
+                console.log('localStorage Token:', localStorage.getItem('token'));
+                console.log('localStorage User:', localStorage.getItem('currentUser'));
+                console.groupEnd();
+            },
+            
+            clearAuth: () => {
+                console.log('清除所有认证状态');
+                token = null;
+                currentUser = null;
+                localStorage.removeItem('token');
+                localStorage.removeItem('currentUser');
+                updateUI();
+                showSuccess('认证状态已清除');
+            },
+            
+            simulatePatient: () => {
+                console.error('模拟功能已禁用，请使用真实登录');
+                showError('模拟功能已禁用，请注册真实用户');
+            },
+            
+            simulateDoctor: () => {
+                console.error('模拟功能已禁用，请使用真实登录');
+                showError('模拟功能已禁用，请注册真实用户');
+            }
+        };
+    </script>
+</body>
+</html>
